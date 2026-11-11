@@ -255,6 +255,8 @@
   .podium-item .pod-polemicas{top:42px;left:calc(50% + 7px);transform:rotate(42deg);font-size:20px;
     filter:hue-rotate(-55deg) saturate(1.8) drop-shadow(0 2px 2px rgba(0,0,0,.55))}
   .podium-item .pod-golazos{top:42px;left:calc(50% - 32px);transform:rotate(18deg);font-size:24px}
+  .podium-item .pod-golesContra{top:42px;left:calc(50% + 7px);transform:rotate(42deg);font-size:20px;
+    filter:grayscale(.35) drop-shadow(0 2px 2px rgba(0,0,0,.55))}
   .podium-item .pod-muros{top:42px;left:calc(50% + 7px);transform:rotate(42deg);font-size:20px;
     filter:grayscale(.2) brightness(1.15) drop-shadow(0 2px 2px rgba(0,0,0,.55))}
   .podium-name{display:block;font-size:12px;font-weight:700;margin-top:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -451,7 +453,7 @@
       </svg>
       <div>
         <h1>Piel Morena FC</h1>
-        <p>Estadísticas del equipo · 7 vs 7 · <span id="app-ver">v86</span></p>
+        <p>Estadísticas del equipo · 7 vs 7 · <span id="app-ver">v90</span></p>
       </div>
     </div>
     <div class="header-btns">
@@ -586,6 +588,12 @@ function demoSeed(){
         if(others.length && rnd()<0.55){ const aid = pick(others); m.assists[aid] = (Number(m.assists[aid])||0) + 1; }
         m.events.push({ id:'demo_m'+i+'_e'+g, side, scorerId });
       }
+    }
+    if(i===1 && !isRival && m.teamB.length){
+      m.events.push({ id:'demo_m'+i+'_ec', side:'A', scorerId: pick(m.teamB), ownGoal:true });
+    }
+    if(i===2 && isRival && m.teamA.length){
+      m.events.push({ id:'demo_m'+i+'_ec', side:'B', scorerId: pick(m.teamA), ownGoal:true });
     }
     const scorers = m.events.filter(e=>e.scorerId).map(e=>e.scorerId);
     m.mvpId = scorers.length ? pick(scorers) : pick(m.teamA);
@@ -908,6 +916,8 @@ function pfull(id){
 }
 function invBadge(p){ return p && p.guest ? ' <span class="pill">invitado</span>' : ''; }
 function scoreOf(m,side){ return (m.events||[]).filter(e=>e.side===side).length; }
+function isOwnGoal(ev){ return !!(ev && ev.ownGoal); }
+function goalsScored(m){ return (m.events||[]).filter(e=>e.scorerId && !e.ownGoal).length; }
 function qtyOf(map, id){
   if(!map) return 0;
   if(Array.isArray(map)) return map.includes(id) ? 1 : 0;
@@ -1309,9 +1319,10 @@ function matchDetailHTML(){
 
   const goalItem = (ev, side) => {
     const scorer = ev.scorerId ? esc(pfull(ev.scorerId)) : 'Gol del rival';
+    const own = isOwnGoal(ev) ? ' <span class="pill loss">en contra</span>' : '';
     const edit = canEdit ? `<button class="icon-btn" data-action="edit-goal" data-side="${side}" data-id="${ev.id}" title="Editar goleador">✎</button>` : '';
     const del = canEdit ? `<button class="icon-btn" data-action="del-goal" data-id="${ev.id}">×</button>` : '';
-    return `<div class="goal-item goal-item-${side.toLowerCase()}"><span class="goal-main">${scorer}</span>${edit}${del}</div>`;
+    return `<div class="goal-item goal-item-${side.toLowerCase()}"><span class="goal-main">${scorer}${own}</span>${edit}${del}</div>`;
   };
   const aEvs = m.events.filter(e=>e.side==='A');
   const bEvs = m.events.filter(e=>e.side!=='A');
@@ -1410,7 +1421,7 @@ function toggleAward(pid, cat){
 /* ---------- Estadísticas ---------- */
 function computeStats(){
   const st = {};
-  data.players.forEach(p=> st[p.id]={pj:0,goles:0,asist:0,mvp:0,gk:0,v:0,d:0,e:0,escabio:0,hachazos:0,polemicas:0,golazos:0,muros:0,racha:0,rachaAct:0});
+  data.players.forEach(p=> st[p.id]={pj:0,goles:0,golesContra:0,asist:0,mvp:0,gk:0,v:0,d:0,e:0,escabio:0,hachazos:0,polemicas:0,golazos:0,muros:0,racha:0,rachaAct:0});
   data.matches.forEach(m=>{
     const a = scoreOf(m,'A'), b = scoreOf(m,'B');
     const resA = a>b ? 'v' : a<b ? 'd' : 'e';
@@ -1418,7 +1429,10 @@ function computeStats(){
     (m.teamA||[]).forEach(id=>{ if(st[id]){ st[id].pj++; st[id][resA]++; } });
     (m.teamB||[]).forEach(id=>{ if(st[id]){ st[id].pj++; st[id][resB]++; } });
     (m.events||[]).forEach(ev=>{
-      if(ev.scorerId && st[ev.scorerId]) st[ev.scorerId].goles++;
+      if(ev.scorerId && st[ev.scorerId]){
+        if(ev.ownGoal) st[ev.scorerId].golesContra++;
+        else st[ev.scorerId].goles++;
+      }
     });
     const asMap = migAssists(m);
     (m.events||[]).forEach(ev=>{ if(ev.assistId) asMap[ev.assistId] = (Number(asMap[ev.assistId])||0) + 1; });
@@ -1470,7 +1484,8 @@ function rankCats(){
     golazos:['🔥 Golazo Piel Morena', s=>s.golazos],
     muros:  ['🧱 Muro',          s=>s.muros],
     hachazos:['🪓 Hachazos',     s=>s.hachazos],
-    polemicas:['📣 Polémica',    s=>s.polemicas]
+    polemicas:['📣 Polémica',    s=>s.polemicas],
+    golesContra:['🙈 Goles en contra', s=>s.golesContra]
   };
 }
 const RANK_HELP = {
@@ -1481,7 +1496,8 @@ const RANK_HELP = {
   invicto:  'Invictos: máxima cantidad de partidos seguidos sin perder (mejor racha histórica).',
   racha:    'Racha invicta: partidos sin perder que lleva el jugador en la actualidad.',
   hachazos: '🪓 Hachazo: el jugador más pegador del partido.',
-  polemicas:'📣 Polémica: el jugador que generó más polémica en el partido.'
+  polemicas:'📣 Polémica: el jugador que generó más polémica en el partido.',
+  golesContra:'🙈 Goles en contra: goles que el jugador marcó en su propio arco (cuanto más alto, más desastre).'
 };
 function rankingHTML(){
   const cats = rankCats();
@@ -1497,7 +1513,7 @@ function rankingHTML(){
   const help = RANK_HELP[rankCat] ? `<div class="cat-help">${esc(RANK_HELP[rankCat])}</div>` : '';
   if(!rows.length) return `<div class="card">${head}<p class="muted">Sin datos todavía.</p></div>`;
   const pod = rows.slice(0,3).map((r,i)=>{
-    const icon = i===0 ? ({mvp:'👑', golazos:'🔥', muros:'🧱', hachazos:'🪓', polemicas:'📣', d:'🌩️'}[rankCat] || '') : '';
+    const icon = i===0 ? ({mvp:'👑', golazos:'🔥', muros:'🧱', hachazos:'🪓', polemicas:'📣', golesContra:'🙈', d:'🌩️'}[rankCat] || '') : '';
     return `
     <div class="podium-item p${i+1}">
       <span class="medal">${i+1}°</span>
@@ -1621,14 +1637,14 @@ function playerDetailHTML(){
         </div>
       </div>`;
   }
-  const s = computeStats()[p.id] || {pj:0,goles:0,asist:0,mvp:0,gk:0,v:0,d:0,e:0,escabio:0,hachazos:0,polemicas:0,golazos:0,muros:0,racha:0,rachaAct:0};
+  const s = computeStats()[p.id] || {pj:0,goles:0,golesContra:0,asist:0,mvp:0,gk:0,v:0,d:0,e:0,escabio:0,hachazos:0,polemicas:0,golazos:0,muros:0,racha:0,rachaAct:0};
   const played = data.matches
     .filter(m=>(m.teamA||[]).includes(p.id) || (m.teamB||[]).includes(p.id))
     .sort((a,b)=>(a.date||'').localeCompare(b.date||''));
 
   const invictos = s.v + s.e;
   const tiles = [['PJ',s.pj,''],['V',s.v,'win'],['E',s.e,''],['D',s.d,'loss'],
-                 ['Goles',s.goles,''],['Asist.',s.asist,''],['Golazo',s.golazos,'gold'],['Muro',s.muros,'gold'],
+                 ['Goles',s.goles,''],['En contra',s.golesContra,'loss'],['Asist.',s.asist,''],['Golazo',s.golazos,'gold'],['Muro',s.muros,'gold'],
                  ['Hachazos',s.hachazos,'loss'],['Polémica',s.polemicas,'loss'],
                  ['Figura',s.mvp,'gold'],['Arquero',s.gk,'gold'],['Escabio',s.escabio,'gold']]
     .map(([l,v,c])=>`<div class="tile"><span class="tile-num ${c}">${v}</span><span class="tile-lbl">${l}</span></div>`).join('');
@@ -1640,13 +1656,14 @@ function playerDetailHTML(){
     const res = my>opp?'G':my<opp?'P':'E';
     const rc = res==='G'?'win':res==='P'?'loss':'draw';
     const g = (m.events||[]).filter(ev=> ev.side===side && ev.scorerId===p.id).length;
+    const ec = (m.events||[]).filter(ev=> ev.ownGoal && ev.scorerId===p.id).length;
     const as = assistQty(m, p.id);
     const oppName = side==='A' ? m.teamBName : m.teamAName;
     const mvp = awardId(m,'mvp')===p.id ? '<span class="tag mvp">👑 Figura</span>' : '';
     const gk = awardId(m,'gk')===p.id ? '<span class="tag gk">🧤 Arquero</span>' : '';
     const golazo = awardId(m,'golazo')===p.id ? '<span class="tag golazo">🔥 Golazo</span>' : '';
     const muro = awardId(m,'muro')===p.id ? '<span class="tag muro">🧱 Muro</span>' : '';
-    const contrib = `${g?`<span class="pill gold">${g} G</span>`:''}${as?`<span class="pill">${as} A</span>`:''}`;
+    const contrib = `${g?`<span class="pill gold">${g} G</span>`:''}${as?`<span class="pill">${as} A</span>`:''}${ec?`<span class="pill loss">${ec} EC</span>`:''}`;
     return `<div class="log-row">
       <span class="res ${rc}">${res}</span>
       <div class="log-info"><span class="log-date">${fmtDate(m.date)}</span>
@@ -1887,17 +1904,27 @@ function openAddGoal(side, evId){
   if(ev) side = ev.side;
   const isRivalSide = m.mode==='rival' && side==='B';
   const roster = side==='A' ? m.teamA : m.teamB;
-  if(!isRivalSide && !roster.length){ alert('Primero asigná jugadores a ese equipo.'); return; }
-  const cur = ev ? (ev.scorerId || '') : '';
+  const oppRoster = side==='A' ? m.teamB : m.teamA;
+  if(!isRivalSide && !roster.length && !oppRoster.length){ alert('Primero asigná jugadores a ese equipo.'); return; }
+  const own = isOwnGoal(ev);
+  const cur = (!own && ev) ? (ev.scorerId || '') : '';
+  const ownCur = own ? (ev.scorerId || '') : '';
   const sideName = side==='A' ? m.teamAName : m.teamBName;
+  const oppName = side==='A' ? m.teamBName : m.teamAName;
+  const canOwn = oppRoster.length > 0;
   openModal(`
     <h3>${ev?'Editar gol':'⚽ Gol'} de ${esc(sideName)}</h3>
     <label>Goleador ${isRivalSide?'<span class="hint">(rival)</span>':''}
-      <select id="g-scorer">
+      <select id="g-scorer"${own?' style="display:none"':''}>
         ${isRivalSide?'<option value="">Gol del rival (sin jugador)</option>':''}
         ${playerOpts(roster, cur)}
       </select>
+      ${canOwn?`<select id="g-own-scorer"${own?'':' style="display:none"'}>
+        <option value="">— Elegí el jugador —</option>
+        ${playerOpts(oppRoster, ownCur)}
+      </select>`:''}
     </label>
+    ${canOwn?`<label class="check"><input type="checkbox" id="g-own"${own?' checked':''}> Gol en contra: lo hizo un jugador de ${esc(oppName)} (suma para ${esc(sideName)})</label>`:''}
     <input type="hidden" id="g-side" value="${side}">
     <input type="hidden" id="g-id" value="${ev?ev.id:''}">
     <div class="modal-actions">
@@ -2001,27 +2028,32 @@ function delComment(cid){
 function confirmGoal(){
   const m = data.matches.find(x=>x.id===currentMatchId); if(!canEditMatch(m)) return;
   const side = $('#g-side').value;
-  const scorerId = $('#g-scorer').value || null;
+  const ownEl = document.getElementById('g-own');
+  const own = !!(ownEl && ownEl.checked);
+  const ownSel = document.getElementById('g-own-scorer');
+  const scorerId = (own ? (ownSel ? ownSel.value : '') : $('#g-scorer').value) || null;
   const isRivalSide = m.mode==='rival' && side==='B';
-  if(!scorerId && !isRivalSide){ alert('Elegí el goleador.'); return; }
+  if(own && !scorerId){ alert('Elegí quién hizo el gol en contra.'); return; }
+  if(!own && !scorerId && !isRivalSide){ alert('Elegí el goleador.'); return; }
   const gidEl = document.getElementById('g-id');
   const gid = gidEl ? gidEl.value : '';
   const ev = gid ? (m.events||[]).find(e=>e.id===gid) : null;
   if(ev){
     if(ev.scorerId && !scorerId){
-      const ourGoalsAfter = (m.events||[]).filter(e=>e.scorerId && e.id!==ev.id).length;
+      const ourGoalsAfter = (m.events||[]).filter(e=>e.scorerId && !e.ownGoal && e.id!==ev.id).length;
       if(assistTotal(m) > ourGoalsAfter){ alert('No podés dejar este gol sin jugador: quedarían más asistencias que goles. Quitá una asistencia primero.'); return; }
     }
     ev.side = side; ev.scorerId = scorerId;
+    if(own) ev.ownGoal = true; else delete ev.ownGoal;
   }
-  else { m.events.push({ id: uid(), side, scorerId }); sfx('goal'); }
+  else { m.events.push(own ? { id: uid(), side, scorerId, ownGoal:true } : { id: uid(), side, scorerId }); sfx('goal'); }
   save(); persistMatch(m); closeModal(); render();
 }
 function confirmAssist(){
   const m = data.matches.find(x=>x.id===currentMatchId); if(!canEditMatch(m)) return;
   const pid = $('#a-player').value || '';
   if(!pid){ alert('Elegí el jugador.'); return; }
-  const ourGoals = (m.events||[]).filter(e=>e.scorerId).length;
+  const ourGoals = goalsScored(m);
   if(assistTotal(m) >= ourGoals){ alert('No puede haber más asistencias que goles. Cargá primero el gol.'); return; }
   if(!m.assists || Array.isArray(m.assists)) m.assists = migAssists(m);
   m.assists[pid] = (Number(m.assists[pid]) || 0) + 1;
@@ -2038,7 +2070,7 @@ function delGoal(id){
   const m = data.matches.find(x=>x.id===currentMatchId); if(!canEditMatch(m)) return;
   const ev = (m.events||[]).find(e=>e.id===id);
   if(ev && ev.scorerId){
-    const ourGoalsAfter = (m.events||[]).filter(e=>e.scorerId && e.id!==id).length;
+    const ourGoalsAfter = (m.events||[]).filter(e=>e.scorerId && !e.ownGoal && e.id!==id).length;
     if(assistTotal(m) > ourGoalsAfter){ alert('No podés borrar este gol: quedarían más asistencias que goles. Quitá una asistencia primero.'); return; }
   }
   m.events = m.events.filter(e=>e.id!==id); save(); persistMatch(m); render();
@@ -2414,6 +2446,12 @@ document.addEventListener('change', e=>{
   if(e.target.id==='m-mode'){
     const w = $('#m-rival-wrap');
     if(w) w.style.display = e.target.value==='rival' ? 'block' : 'none';
+  }
+  if(e.target.id==='g-own'){
+    const sel = document.getElementById('g-scorer');
+    const ownSel = document.getElementById('g-own-scorer');
+    if(sel) sel.style.display = e.target.checked ? 'none' : '';
+    if(ownSel) ownSel.style.display = e.target.checked ? '' : 'none';
   }
   if(e.target.id==='esc-match'){ escabioMatchId = e.target.value; render(); }
   if(e.target.id==='esc-total'){
